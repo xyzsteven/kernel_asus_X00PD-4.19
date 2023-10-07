@@ -1374,4 +1374,6 @@ config TOUCHSCREEN_DOUBLETAP2WAKE
 	default n
 source "drivers/input/touchscreen/HX852xES/Kconfig"
 
+source "drivers/input/touchscreen/ft5346i/Kconfig"
+
 endif
