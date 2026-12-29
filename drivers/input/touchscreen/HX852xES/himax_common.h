@@ -74,7 +74,8 @@ void himax_touch_proc_deinit(void);
 #endif
 //===========Himax Option function=============
 #define HX_RST_PIN_FUNC
-#define HX_AUTO_UPDATE_FW
+/* X00P: never write the touch firmware at boot, a crash would leave the controller unusable */
+//#define HX_AUTO_UPDATE_FW
 //hongfan@wind-mobi.com 20180111 end
 #define HX_ESD_RECOVERY
 #define HX_CHIP_STATUS_MONITOR		/*for ESD 2nd solution,it does not support incell,default off*/
