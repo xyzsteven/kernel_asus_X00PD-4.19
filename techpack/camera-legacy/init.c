@@ -11,7 +11,7 @@ extern bool camera_legacy_enable;
 		return -ENODEV;
 */
 
-bool camera_legacy_enable = false;
+bool camera_legacy_enable = true;
 
 static int __init camera_legacy_init(void)
 {
