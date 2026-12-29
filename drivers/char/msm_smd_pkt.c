@@ -327,6 +327,24 @@ static long smd_pkt_ioctl(struct file *file, unsigned int cmd,
 	case TIOCMBIC:
 		ret = smd_pkt_tiocmset(smd_pkt_devp, cmd, arg);
 		break;
+	/* The Bluetooth HAL opens smd2 and smd3 as the ttys they were in 4.9 */
+	case TCFLSH:
+		if (arg != TCOFLUSH) {
+			spin_lock_irqsave(&smd_pkt_devp->queue_lock, flags);
+			__skb_queue_purge(&smd_pkt_devp->queue);
+			spin_unlock_irqrestore(&smd_pkt_devp->queue_lock, flags);
+		}
+		ret = 0;
+		break;
+	case TCGETS:
+		ret = clear_user((void __user *)arg, sizeof(struct termios)) ?
+			-EFAULT : 0;
+		break;
+	case TCSETS:
+	case TCSETSW:
+	case TCSETSF:
+		ret = 0;
+		break;
 	case SMD_PKT_IOCTL_QUEUE_RX_INTENT:
 		/* Return success to not break userspace client logic */
 		ret = 0;
