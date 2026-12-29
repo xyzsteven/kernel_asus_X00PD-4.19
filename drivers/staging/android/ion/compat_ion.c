@@ -35,6 +35,21 @@ struct compat_ion_handle_data {
 	compat_int_t handle;
 };
 
+struct compat_ion_custom_data {
+	compat_uint_t cmd;
+	compat_uptr_t arg;
+};
+
+struct compat_ion_flush_data {
+	compat_int_t handle;
+	compat_int_t fd;
+	compat_uptr_t vaddr;
+	compat_uint_t offset;
+	compat_uint_t length;
+};
+
+#define COMPAT_ION_IOC_CUSTOM	_IOWR(ION_IOC_MAGIC, 6, \
+				      struct compat_ion_custom_data)
 #define COMPAT_ION_IOC_ALLOC	_IOWR(ION_IOC_MAGIC, 0, \
 				      struct compat_ion_old_allocation_data)
 #define COMPAT_ION_IOC_FREE	_IOWR(ION_IOC_MAGIC, 1, \
@@ -99,6 +114,32 @@ static int compat_put_ion_allocation_data(
 	return err;
 }
 
+static long compat_ion_custom(struct compat_ion_custom_data __user *arg)
+{
+	struct compat_ion_custom_data custom;
+	struct compat_ion_flush_data flush32;
+	struct ion_flush_data flush;
+
+	if (copy_from_user(&custom, arg, sizeof(custom)))
+		return -EFAULT;
+	if (_IOC_TYPE(custom.cmd) != ION_IOC_MSM_MAGIC ||
+	    _IOC_SIZE(custom.cmd) != sizeof(flush32))
+		return -ENOTTY;
+	if (copy_from_user(&flush32, compat_ptr(custom.arg), sizeof(flush32)))
+		return -EFAULT;
+
+	flush.handle = flush32.handle;
+	flush.fd = flush32.fd;
+	flush.vaddr = NULL;
+	flush.offset = flush32.offset;
+	flush.length = flush32.length;
+
+	/* the 32-bit command only differs in its size field */
+	return ion_legacy_cache_op(_IOWR(ION_IOC_MSM_MAGIC,
+					 _IOC_NR(custom.cmd),
+					 struct ion_flush_data), &flush);
+}
+
 long compat_ion_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 {
 	long ret;
@@ -144,6 +185,8 @@ long compat_ion_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 		return filp->f_op->unlocked_ioctl(filp, ION_IOC_FREE,
 							(unsigned long)data);
 	}
+	case COMPAT_ION_IOC_CUSTOM:
+		return compat_ion_custom(compat_ptr(arg));
 	case ION_IOC_SHARE:
 	case ION_IOC_MAP:
 	case ION_IOC_IMPORT:

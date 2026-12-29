@@ -34,10 +34,12 @@
 #define CREATE_TRACE_POINTS
 #include <trace/events/ion.h>
 #include <soc/qcom/secure_buffer.h>
+#include <asm/cacheflush.h>
 
 #include "ion.h"
 #include "ion_secure_util.h"
 #include "compat_ion.h"
+#include "ion_legacy.h"
 
 static struct ion_device *internal_dev;
 static atomic_long_t total_heap_bytes;
@@ -1033,6 +1035,74 @@ static const struct dma_buf_ops dma_buf_ops = {
 	.vunmap = ion_dma_buf_vunmap,
 	.get_flags = ion_dma_buf_get_flags,
 };
+
+#ifdef CONFIG_ION_LEGACY
+/*
+ * Cache maintenance for userspace built against the old ion interface, where
+ * a handle is a file descriptor now (see ion_ioctl()). The buffer does not
+ * have to be mapped by a device, so dma_buf_{begin,end}_cpu_access() would
+ * skip it.
+ */
+int ion_legacy_cache_op(unsigned int cmd, const struct ion_flush_data *flush)
+{
+	void (*op)(const void *start, size_t size);
+	size_t skip = flush->offset, left = flush->length;
+	struct ion_buffer *buffer;
+	struct dma_buf *dmabuf;
+	struct scatterlist *sg;
+	int i, ret = 0;
+
+	switch (cmd) {
+	case ION_IOC_CLEAN_CACHES:
+		op = __dma_clean_area;
+		break;
+	case ION_IOC_INV_CACHES:
+		op = __dma_inv_area;
+		break;
+	case ION_IOC_CLEAN_INV_CACHES:
+		op = __dma_flush_area;
+		break;
+	default:
+		return -ENOTTY;
+	}
+
+	dmabuf = dma_buf_get(flush->handle > 0 ? flush->handle : flush->fd);
+	if (IS_ERR(dmabuf))
+		return PTR_ERR(dmabuf);
+	if (dmabuf->ops != &dma_buf_ops) {
+		ret = -EINVAL;
+		goto out;
+	}
+
+	buffer = dmabuf->priv;
+	if (!ion_buffer_cached(buffer) || !hlos_accessible_buffer(buffer))
+		goto out;
+
+	for_each_sg(buffer->sg_table->sgl, sg, buffer->sg_table->nents, i) {
+		size_t size;
+
+		if (!left)
+			break;
+		if (skip >= sg->length) {
+			skip -= sg->length;
+			continue;
+		}
+		/* memory outside the linear map has no address to work on */
+		if (!pfn_valid(page_to_pfn(sg_page(sg)))) {
+			ret = -EINVAL;
+			break;
+		}
+
+		size = min_t(size_t, left, sg->length - skip);
+		op(page_address(sg_page(sg)) + skip, size);
+		left -= size;
+		skip = 0;
+	}
+out:
+	dma_buf_put(dmabuf);
+	return ret;
+}
+#endif
 
 struct dma_buf *ion_alloc_dmabuf(size_t len, unsigned int heap_id_mask,
 				 unsigned int flags)
