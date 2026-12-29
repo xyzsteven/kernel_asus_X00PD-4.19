@@ -5827,10 +5827,9 @@ static int sdhci_msm_probe(struct platform_device *pdev)
 		}
 	}
 
-	if (sdhci_msm_is_bootdevice(&pdev->dev))
-		sdhci_msm_add_host(msm_host);
-	else
-		dev_info(&pdev->dev, "%s: Defer adding host as this is not boot device\n", __func__);
+	ret = sdhci_msm_add_host(msm_host);
+	if (ret)
+		goto vreg_deinit;
 
 	/*
 	 * To avoid polling and to avoid this R1b command conversion
