@@ -45,11 +45,33 @@ struct legacy_pll_spm_ctrl {
 	void __iomem *spm_base;
 };
 
-static struct legacy_pll_spm_ctrl apcs_pll_spm = {
-	.offset = 0x50,
-	.force_event_offset = 0x4,
-	.event_bit = 0x4,
+/* The RCG of a cluster only takes a new setting while its L2 is powered. */
+struct cluster_ctrl {
+	struct legacy_pll_spm_ctrl spm;
+	cpumask_t cpus;
+	struct latency_level latency_lvl;
+	u32 no_l2_pc_us;
+	struct pm_qos_request req;
 };
+
+#define CLUSTER_CTRL(_cpus, _name) {					\
+	.spm = {							\
+		.offset = 0x50,						\
+		.force_event_offset = 0x4,				\
+		.event_bit = 0x4,					\
+	},								\
+	.cpus = { { _cpus } },						\
+	.latency_lvl = {						\
+		.affinity_level = LPM_AFF_LVL_L2,			\
+		.reset_level = LPM_RESET_LVL_GDHS,			\
+		.level_name = _name,					\
+	},								\
+	.no_l2_pc_us = 300,						\
+}
+
+static struct cluster_ctrl c1_ctrl = CLUSTER_CTRL(0x0f, "perf");
+static struct cluster_ctrl c0_ctrl = CLUSTER_CTRL(0xf0, "pwr");
+static struct clk_regmap_mux_div apcs_mux_c0_clk;
 
 static const struct parent_map apcs_mux_clk_parent_map0[] = {
 	{ P_BI_TCXO_AO, 0 },
@@ -293,6 +315,18 @@ static void spm_event(struct legacy_pll_spm_ctrl *apcs_pll_spm, bool enable)
 	}
 }
 
+static void do_nothing(void *unused) { }
+
+static void cluster_keep_on(struct cluster_ctrl *cl)
+{
+	memset(&cl->req, 0, sizeof(cl->req));
+	cl->req.type = PM_QOS_REQ_AFFINE_CORES;
+	cpumask_copy(&cl->req.cpus_affine, &cl->cpus);
+	pm_qos_add_request(&cl->req, PM_QOS_CPU_DMA_LATENCY,
+			   cl->no_l2_pc_us - 1);
+	smp_call_function_any(&cl->cpus, do_nothing, NULL, 1);
+}
+
 /*
  * We use the notifier function for switching to a temporary safe configuration
  * (mux and divider), while the APSS pll is reconfigured.
@@ -302,20 +336,26 @@ static int cpucc_notifier_cb(struct notifier_block *nb, unsigned long event,
 {
 	struct clk_regmap_mux_div *cpuclk = container_of(nb,
 					struct clk_regmap_mux_div, clk_nb);
+	struct cluster_ctrl *cl = cpuclk == &apcs_mux_c0_clk ? &c0_ctrl :
+							       &c1_ctrl;
 	int ret = 0, safe_src = cpuclk->safe_src;
 
 	switch (event) {
 	case PRE_RATE_CHANGE:
+		cluster_keep_on(cl);
 		/* set the mux to safe source gpll0_ao_out & div */
 		ret = mux_div_set_src_div(cpuclk, safe_src, 1);
-		spm_event(&apcs_pll_spm, true);
+		if (!ret)
+			spm_event(&cl->spm, true);
 		break;
 	case POST_RATE_CHANGE:
 		if (cpuclk->src != safe_src)
-			spm_event(&apcs_pll_spm, false);
+			spm_event(&cl->spm, false);
+		pm_qos_remove_request(&cl->req);
 		break;
 	case ABORT_RATE_CHANGE:
 		pr_err("Error in configuring PLL - stay at safe src only\n");
+		pm_qos_remove_request(&cl->req);
 	}
 
 	return notifier_from_errno(ret);
@@ -1006,7 +1046,23 @@ static int cpucc_driver_probe(struct platform_device *pdev)
 			dev_err(&pdev->dev, "Failed to ioremap c1 spm registers\n");
 			return -ENOMEM;
 		}
-		apcs_pll_spm.spm_base = base;
+		c1_ctrl.spm.spm_base = base;
+	}
+
+	if (is_sdm439) {
+		res = platform_get_resource_byname(pdev, IORESOURCE_MEM,
+				"spm_c0_base");
+		if (res == NULL) {
+			dev_err(&pdev->dev, "Failed to get spm-c0 resources\n");
+			return -EINVAL;
+		}
+
+		base = devm_ioremap_resource(dev, res);
+		if (IS_ERR(base)) {
+			dev_err(&pdev->dev, "Failed to ioremap c0 spm registers\n");
+			return PTR_ERR(base);
+		}
+		c0_ctrl.spm.spm_base = base;
 	}
 
 	/* Get speed bin information */
@@ -1189,6 +1245,15 @@ static void __exit cpu_clk_exit(void)
 	platform_driver_unregister(&cpu_clk_driver);
 }
 module_exit(cpu_clk_exit);
+
+/* Runs after lpm-levels has probed; the default of 300 us stays on failure */
+static int __init cluster_get_latency(void)
+{
+	lpm_get_latency(&c1_ctrl.latency_lvl, &c1_ctrl.no_l2_pc_us);
+	lpm_get_latency(&c0_ctrl.latency_lvl, &c0_ctrl.no_l2_pc_us);
+	return 0;
+}
+late_initcall_sync(cluster_get_latency);
 
 #define REG_OFFSET	0x4
 #define APCS_PLL0	0x0b116000
