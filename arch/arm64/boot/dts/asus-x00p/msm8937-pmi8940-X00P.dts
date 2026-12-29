@@ -27,6 +27,8 @@
         compatible = "qcom,msm8937-mtp", "qcom,msm8937", "qcom,mtp";
         qcom,board-id= <8 0>;
         qcom,pmic-id = <0x10019 0x020040 0x0 0x0>;
+        /* The vendor DSP is AVS 2.7: PCM format V3 and the original voice API */
+        qcom,enable-legacy-adsp-hacks;
 };
 
 &soc {
