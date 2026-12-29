@@ -122,3 +122,12 @@
 	pinctrl-1 = <&rear_flash_led_disable>;
 	qcom,follow-otst2-rb-disabled;
 };
+
+/* pmi8940.dtsi still has the 3.18 binding; use the one of leds-qpnp-haptics, with the 4.9 values. */
+&pmi_haptic {
+	compatible = "qcom,qpnp-haptics";
+	interrupt-names = "hap-sc-irq", "hap-play-irq";
+	/delete-property/ vcc_pon-supply;
+	qcom,brake-pattern = <0x3 0x3 0x0 0x0>;
+	qcom,wave-samples = <0x3e 0x3e 0x3e 0x3e 0x3e 0x3e 0x3e 0x3e>;
+};
