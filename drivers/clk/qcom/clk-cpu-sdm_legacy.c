@@ -319,6 +319,10 @@ static void do_nothing(void *unused) { }
 
 static void cluster_keep_on(struct cluster_ctrl *cl)
 {
+	/* POST_RATE_CHANGE is not sent when the rate turns out unchanged. */
+	if (pm_qos_request_active(&cl->req))
+		return;
+
 	memset(&cl->req, 0, sizeof(cl->req));
 	cl->req.type = PM_QOS_REQ_AFFINE_CORES;
 	cpumask_copy(&cl->req.cpus_affine, &cl->cpus);
