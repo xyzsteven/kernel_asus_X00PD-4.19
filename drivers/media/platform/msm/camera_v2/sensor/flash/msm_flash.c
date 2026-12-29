@@ -100,6 +100,9 @@ static int32_t msm_torch_create_classdev(struct platform_device *pdev,
 	}
 
 	for (i = 0; i < fctrl->torch_num_sources; i++) {
+		/* The LEDs are shared by all flashes, the first one (rear) owns them. */
+		if (msm_torch_led[i].dev)
+			continue;
 		if (fctrl->torch_trigger[i]) {
 			torch_trigger = fctrl->torch_trigger[i];
 			CDBG("%s:%d msm_torch_brightness_set for torch %d",
