@@ -111,6 +111,15 @@
 	qcom,battery-data = <&mtp_batterydata>;
 };
 
+/* The charger tells the USB controller about the cable, the controller lets it detect the charger type. */
+&qpnp_smbcharger {
+	dpdm-supply = <&usb_otg>;
+};
+
+&usb_otg {
+	extcon = <&qpnp_smbcharger>;
+};
+
 #include "overlay.dtsi"
 
 / {
