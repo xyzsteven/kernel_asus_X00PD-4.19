@@ -1372,5 +1372,10 @@ config TOUCHSCREEN_SWEEP2WAKE
 config TOUCHSCREEN_DOUBLETAP2WAKE
 	bool "DoubleTap2Wake for touchscreens"
 	default n
+source "drivers/input/touchscreen/HX852xES/Kconfig"
+
+source "drivers/input/touchscreen/ft5346i/Kconfig"
+
+source "drivers/input/touchscreen/gt917d/Kconfig"
 
 endif
