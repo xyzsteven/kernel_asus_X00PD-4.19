@@ -28634,6 +28634,7 @@ WDI_ProcessPrefNetworkFoundInd
   WDI_LowLevelIndType   wdiInd;
   tpPrefNetwFoundParams pNetwFoundParams;
   wpt_uint32 msgsize;
+  wpt_uint32 hdrsize = sizeof(tPrefNetwFoundParams);
 
 
   /*-------------------------------------------------------------------------
@@ -28652,6 +28653,10 @@ WDI_ProcessPrefNetworkFoundInd
     Extract indication and send it to UMAC
   -------------------------------------------------------------------------*/
   pNetwFoundParams = (tpPrefNetwFoundParams)(pEventData->pEventData);
+
+  /* Older firmware does not send freq, the frame follows frameLength directly */
+  if (pEventData->uEventDataSize < hdrsize + pNetwFoundParams->frameLength)
+     hdrsize = offsetof(tPrefNetwFoundParams, freq);
 
   msgsize = sizeof(tPrefNetwFoundParams) + pNetwFoundParams->frameLength;
   wdiInd.wdiIndicationData.wdiPrefNetworkFoundInd.pData =
@@ -28673,9 +28678,10 @@ WDI_ProcessPrefNetworkFoundInd
   wdiInd.wdiIndicationData.wdiPrefNetworkFoundInd.rssi = pNetwFoundParams->rssi;
   wdiInd.wdiIndicationData.wdiPrefNetworkFoundInd.frameLength =
       pNetwFoundParams->frameLength;
-  wdiInd.wdiIndicationData.wdiPrefNetworkFoundInd.freq = pNetwFoundParams->freq;
+  wdiInd.wdiIndicationData.wdiPrefNetworkFoundInd.freq =
+      hdrsize == sizeof(tPrefNetwFoundParams) ? pNetwFoundParams->freq : 0;
   wpalMemoryCopy( wdiInd.wdiIndicationData.wdiPrefNetworkFoundInd.pData,
-      (wpt_uint8 *)pEventData->pEventData + sizeof(tPrefNetwFoundParams),
+      (wpt_uint8 *)pEventData->pEventData + hdrsize,
       pNetwFoundParams->frameLength);
 
   /*Fill in the indication parameters*/
