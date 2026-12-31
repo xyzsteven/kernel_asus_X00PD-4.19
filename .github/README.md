@@ -21,6 +21,7 @@ Tested on Nusantara Project Android 10 with SELinux enforcing.
 | Front and rear camera, photo and video, torch | Working |
 | Fingerprint, sensors | Working |
 | micro SD | Working |
+| Suspend | Working |
 | GPS | Not verified |
 | Calls over Bluetooth, wired headset, Wi-Fi hotspot | Not tested |
 
