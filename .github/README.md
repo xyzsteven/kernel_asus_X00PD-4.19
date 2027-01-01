@@ -47,7 +47,7 @@ Tested on Nusantara Project Android 10 with SELinux enforcing.
 
 A ROM made for the 3.18 or 4.9 kernel does not work with this kernel unchanged. It needs the `qrtr-ns`
 service, the netlink rmnet driver in `netmgr_config.xml`, a later start of `netmgrd`, and extra SELinux
-rules. See the `x00pd-4.19` branch of the device and vendor repositories.
+rules. See the `nad-10-4.19` branch of the device and vendor repositories.
 
 ## Building
 
